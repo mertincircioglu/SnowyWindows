@@ -200,6 +200,9 @@ namespace SnowyWindows
         [DllImport("user32.dll")]
         public static extern IntPtr GetForegroundWindow();
 
+        [DllImport("user32.dll")]
+        public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
         [DllImport("dwmapi.dll")]
         public static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out RECT pvAttribute, int cbAttribute);
 
@@ -3297,6 +3300,11 @@ namespace SnowyWindows
         private int _lanternSpawnCooldown = 90;
         private Point _lastTrailCursor;
         private bool _hasLastTrailCursor;
+        private float _wakeCurX;
+        private float _wakeCurY;
+        private float _wakeVx;
+        private float _wakeVy;
+        private bool _hasWakeCursor;
         private string _toastText = "";
         private int _toastTicks;
         private bool _f10WasDown;
@@ -4120,8 +4128,8 @@ namespace SnowyWindows
             _afkCoverProgress = 0.04f;
             _megaPlowClearX = -80f;
             ShowToast(IsEnglish
-                ? "❄️ Full-screen snowstorm & Giant Mega Plow incoming!"
-                : "❄️ Tam ekran kar örtüsü ve Dev Kar Küreyici geliyor!");
+                ? "★ Full-screen snowstorm & Giant Mega Plow incoming!"
+                : "★ Tam ekran kar örtüsü ve Dev Kar Küreyici geliyor!");
         }
 
         public void SaveSnowmenNow()
@@ -4245,18 +4253,18 @@ namespace SnowyWindows
             {
                 WallpaperManager.RestoreOriginal();
                 if (showToast)
-                    ShowToast(IsEnglish ? "↩️ Restored original desktop wallpaper" : "↩️ Orijinal masaüstü arka planına dönüldü");
+                    ShowToast(IsEnglish ? "← Restored original desktop wallpaper" : "← Orijinal masaüstü arka planına dönüldü");
                 return;
             }
 
             if (WallpaperManager.ApplyTheme(WallpaperTheme, CustomWallpaperPath))
             {
                 if (showToast)
-                    ShowToast(IsEnglish ? "🖼️ Winter wallpaper applied (reverts on exit)" : "🖼️ Kış arka planı uygulandı (kapanınca eskiye döner)");
+                    ShowToast(IsEnglish ? "✓ Winter wallpaper applied (reverts on exit)" : "✓ Kış arka planı uygulandı (kapanınca eskiye döner)");
             }
             else if (showToast)
             {
-                ShowToast(IsEnglish ? "⚠️ Could not apply wallpaper" : "⚠️ Arka plan uygulanamadı");
+                ShowToast(IsEnglish ? "! Could not apply wallpaper" : "! Arka plan uygulanamadı");
             }
         }
 
@@ -4265,7 +4273,7 @@ namespace SnowyWindows
             WallpaperTheme = 0;
             WallpaperManager.RestoreOriginal();
             if (showToast)
-                ShowToast(IsEnglish ? "↩️ Restored original desktop wallpaper" : "↩️ Orijinal masaüstü arka planına dönüldü");
+                ShowToast(IsEnglish ? "← Restored original desktop wallpaper" : "← Orijinal masaüstü arka planına dönüldü");
         }
 
         public void CaptureWinterPostcard()
@@ -4311,7 +4319,7 @@ namespace SnowyWindows
                         using (Pen innerRim = new Pen(Color.FromArgb(180, 56, 189, 248), 2f))
                             g.DrawRectangle(innerRim, 14, 14, bounds.Width - 28, bounds.Height - 28);
 
-                        string stamp = "❄️ Snowy for Windows  •  " + DateTime.Now.ToString("dd.MM.yyyy");
+                        string stamp = "★ Snowy for Windows  •  " + DateTime.Now.ToString("dd.MM.yyyy");
                         using (Font f = new Font("Segoe UI Semibold", 11f, FontStyle.Bold))
                         {
                             SizeF sz = g.MeasureString(stamp, f);
@@ -4363,26 +4371,39 @@ namespace SnowyWindows
                     if (savedIdx >= 0)
                     {
                         ShowToast(IsEnglish
-                            ? ("📸 Winter Postcard saved to " + dirLabelsEn[savedIdx] + "!")
-                            : ("📸 Kış Kartpostalı " + dirLabelsTr[savedIdx] + " kaydedildi!"));
+                            ? ("✓ Winter Postcard saved to " + dirLabelsEn[savedIdx] + "!")
+                            : ("✓ Kış Kartpostalı " + dirLabelsTr[savedIdx] + " kaydedildi!"));
                     }
                     else
                     {
-                        ShowToast(IsEnglish ? "⚠️ Could not write postcard file." : "⚠️ Kartpostal dosyası yazılamadı.");
+                        ShowToast(IsEnglish ? "! Could not write postcard file." : "! Kartpostal dosyası yazılamadı.");
                     }
                 }
             }
             catch (Exception ex)
             {
                 ShowToast(IsEnglish
-                    ? ("⚠️ Postcard error: " + ex.Message)
-                    : ("⚠️ Kartpostal hatası: " + ex.Message));
+                    ? ("! Postcard error: " + ex.Message)
+                    : ("! Kartpostal hatası: " + ex.Message));
             }
+        }
+
+        private static string SanitizeGdiPlusText(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            System.Text.StringBuilder sb = new System.Text.StringBuilder(s.Length);
+            for (int i = 0; i < s.Length; i++)
+            {
+                char ch = s[i];
+                if (char.IsSurrogate(ch) || ch == '\uFE0F' || ch == '\u200D') continue;
+                sb.Append(ch);
+            }
+            return sb.ToString().Trim();
         }
 
         public void ShowToast(string message)
         {
-            _toastText = message ?? "";
+            _toastText = SanitizeGdiPlusText(message);
             _toastTicks = 175;
         }
 
@@ -4481,7 +4502,7 @@ namespace SnowyWindows
                 BurstSnowSparkles(x, target.Top - 36f, 28);
                 SpawnPopupText(
                     x, target.Top - 78f,
-                    IsEnglish ? "⛄ Right-click (F8) to dress!" : "⛄ Giydirmek için sağ tık (F8)!",
+                    IsEnglish ? "★ Right-click (F8) to dress!" : "★ Giydirmek için sağ tık (F8)!",
                     Color.FromArgb(255, 125, 211, 252));
             }
         }
@@ -4518,7 +4539,7 @@ namespace SnowyWindows
 
             SpawnPopupText(
                 _screenW * 0.5f, _screenH * 0.24f,
-                IsEnglish ? "✨ WINTER MAGIC SHOW! ✨" : "✨ KIŞ SÜRPRİZİ! ✨",
+                IsEnglish ? "★ WINTER MAGIC SHOW! ★" : "★ KIŞ SÜRPRİZİ! ★",
                 Color.FromArgb(255, 253, 224, 71));
         }
 
@@ -4640,7 +4661,7 @@ namespace SnowyWindows
                 vip.Vy = -4.2f;
                 vip.TiltVel = 9f;
                 _snowmen.Add(vip);
-                SpawnPopupText(gx, gy - 26f, IsEnglish ? "🎁 VIP SNOWMAN!" : "🎁 SÜRPRİZ KARDAN ADAM!", Color.FromArgb(255, 253, 224, 71));
+                SpawnPopupText(gx, gy - 26f, IsEnglish ? "★ VIP SNOWMAN! ★" : "★ SÜRPRİZ KARDAN ADAM! ★", Color.FromArgb(255, 253, 224, 71));
             }
             else if (roll == 1)
             {
@@ -4648,7 +4669,7 @@ namespace SnowyWindows
                 _fireworkShowRemaining = Math.Max(_fireworkShowRemaining, 4);
                 _fireworkShowTimer = 1;
                 _auroraSurge = 0.85f;
-                SpawnPopupText(gx, gy - 26f, IsEnglish ? "🎆 HAPPY WINTER!" : "🎆 MUTLU KIŞLAR!", Color.FromArgb(255, 56, 189, 248));
+                SpawnPopupText(gx, gy - 26f, IsEnglish ? "★ HAPPY WINTER! ★" : "★ MUTLU KIŞLAR! ★", Color.FromArgb(255, 56, 189, 248));
             }
             else
             {
@@ -4667,7 +4688,7 @@ namespace SnowyWindows
                         (float)(_rng.NextDouble() * 5.0 - 2.5),
                         -2.0f - (float)_rng.NextDouble() * 3.5f);
                 }
-                SpawnPopupText(gx, gy - 26f, IsEnglish ? "✨ GOLDEN MAGIC!" : "✨ ALTIN SİHİR!", Color.FromArgb(255, 250, 204, 21));
+                SpawnPopupText(gx, gy - 26f, IsEnglish ? "★ GOLDEN MAGIC! ★" : "★ ALTIN SİHİR! ★", Color.FromArgb(255, 250, 204, 21));
             }
         }
 
@@ -4773,6 +4794,8 @@ namespace SnowyWindows
 
         private void SpawnPopupText(float x, float y, string text, Color color)
         {
+            string clean = SanitizeGdiPlusText(text);
+            if (string.IsNullOrEmpty(clean)) return;
             for (int i = 0; i < _popups.Length; i++)
             {
                 if (!_popups[i].Active)
@@ -4780,7 +4803,7 @@ namespace SnowyWindows
                     _popups[i].X = x;
                     _popups[i].Y = y;
                     _popups[i].Vy = -1.35f;
-                    _popups[i].Text = text;
+                    _popups[i].Text = clean;
                     _popups[i].Color = color;
                     _popups[i].Ttl = 48;
                     _popups[i].MaxTtl = 48;
@@ -5525,7 +5548,7 @@ namespace SnowyWindows
                         _lanterns[i].Active = false;
                         for (int k = 0; k < 18; k++)
                             SpawnSantaSparkle(lx, ly, (float)(_rng.NextDouble() * 4.4 - 2.2), (float)(_rng.NextDouble() * 4.4 - 2.6));
-                        SpawnPopupText(lx, ly - 16f, IsEnglish ? "🏮 WISH GRANTED!" : "🏮 DİLEK TUTULDU!", Color.FromArgb(255, 253, 224, 71));
+                        SpawnPopupText(lx, ly - 16f, IsEnglish ? "★ WISH GRANTED! ★" : "★ DİLEK TUTULDU! ★", Color.FromArgb(255, 253, 224, 71));
                         return;
                     }
                 }
@@ -5774,7 +5797,7 @@ namespace SnowyWindows
                     pg.HopTimer = 24;
                     pg.State = 1; // Karnının üstünde kaymaya başlasın!
                     pg.StateTimer = 140;
-                    SpawnPopupText(pg.X, pg.Y - 34f, "🐧 *NOOT!*", Color.FromArgb(255, 125, 211, 252));
+                    SpawnPopupText(pg.X, pg.Y - 34f, "♪ NOOT! ♪", Color.FromArgb(255, 125, 211, 252));
                 }
                 else
                 {
@@ -5807,7 +5830,7 @@ namespace SnowyWindows
                     // Kısa tıklama: Turbo hızlanma + neşeli korna yazısı!
                     p.TurboTicks = 155;
                     p.BounceVy = -2.4f;
-                    SpawnPopupText(p.X, p.Y - 36f, IsEnglish ? "🚜 BEEP-BEEP! TURBO!" : "🚜 DÜT DÜT! TURBO!", Color.FromArgb(255, 253, 224, 71));
+                    SpawnPopupText(p.X, p.Y - 36f, IsEnglish ? "» BEEP-BEEP! TURBO!" : "» DÜT DÜT! TURBO!", Color.FromArgb(255, 253, 224, 71));
                     BurstSnowSparkles(p.X - p.Direction * 18f, p.Y - 12f, 12);
                 }
                 else
@@ -5987,7 +6010,7 @@ namespace SnowyWindows
                     BurstSnowSparkles(sb.X, sbCenterY, 16);
                     SpawnPopupText(
                         sm.X, y3 - 14f,
-                        hitHead ? (IsEnglish ? "❄️ BONK!" : "❄️ PAT!") : (IsEnglish ? "⛄ HEY!" : "⛄ HEY!"),
+                        hitHead ? (IsEnglish ? "★ BONK!" : "★ PAT!") : "★ HEY!",
                         Color.FromArgb(255, 186, 230, 253));
                     _snowballs.Remove(sb);
                     return true;
@@ -6022,7 +6045,7 @@ namespace SnowyWindows
                     bodyStack.Vx = sb.Vx * 0.25f;
                     _snowballs.Add(bodyStack);
 
-                    SpawnPopupText(sm.X, y3 - 16f, "🎯 HEADSHOT!", Color.FromArgb(255, 253, 224, 71));
+                    SpawnPopupText(sm.X, y3 - 16f, "★ HEADSHOT! ★", Color.FromArgb(255, 253, 224, 71));
                     SpawnChunk(sm.X, y3, hitDir * 4.2f, -3.2f, 4.5f, 0.2f, 45, false, Color.FromArgb(255, 249, 115, 22));
                     BurstSnowSparkles(sm.X, y3, 28);
 
@@ -6061,7 +6084,7 @@ namespace SnowyWindows
                     _snowballs.Add(b2);
                     _snowballs.Add(b3);
 
-                    SpawnPopupText(sm.X, y2 - 12f, "💥 BOOM!", Color.FromArgb(255, 248, 113, 113));
+                    SpawnPopupText(sm.X, y2 - 12f, "★ BOOM! ★", Color.FromArgb(255, 248, 113, 113));
                     SpawnChunk(sm.X, y3, hitDir * 4.5f, -4.0f, 4.5f, 0.2f, 45, false, Color.FromArgb(255, 249, 115, 22));
                     BurstSnowSparkles(sm.X, y2, 36);
 
@@ -6088,7 +6111,7 @@ namespace SnowyWindows
                         sm.HasHat = false;
                     }
 
-                    SpawnPopupText(sm.X, y3 - 10f, "❄️ OUCH!", Color.FromArgb(255, 125, 211, 252));
+                    SpawnPopupText(sm.X, y3 - 10f, "• OUCH!", Color.FromArgb(255, 125, 211, 252));
                     BurstSnowSparkles(sb.X, sbCenterY, 22);
                     _snowballs.Remove(sb);
                     return true;
@@ -6257,11 +6280,36 @@ namespace SnowyWindows
                     System.Text.StringBuilder clsSb = new System.Text.StringBuilder(64);
                     NativeMethods.GetClassNameW(fg, clsSb, 64);
                     string cls = clsSb.ToString();
-                    if (cls != "Progman" && cls != "WorkerW" && cls != "Shell_TrayWnd" && cls != "SecondaryTrayWnd")
+                    if (cls != "Progman" && cls != "WorkerW" && cls != "Shell_TrayWnd" && cls != "SecondaryTrayWnd" &&
+                        cls != "Microsoft-Windows-SnipperToolbar" && cls != "Microsoft-Windows-SnipperCaptureForm")
                     {
                         NativeMethods.RECT r;
-                        if (NativeMethods.GetWindowRect(fg, out r))
-                            suspend = (r.Left <= 0 && r.Top <= 0 && r.Right >= _screenW && r.Bottom >= _screenH);
+                        if (NativeMethods.GetWindowRect(fg, out r) &&
+                            r.Left <= 0 && r.Top <= 0 && r.Right >= _screenW && r.Bottom >= _screenH)
+                        {
+                            suspend = true;
+                            uint pid;
+                            NativeMethods.GetWindowThreadProcessId(fg, out pid);
+                            if (pid != 0)
+                            {
+                                try
+                                {
+                                    using (System.Diagnostics.Process proc = System.Diagnostics.Process.GetProcessById((int)pid))
+                                    {
+                                        string pn = proc.ProcessName;
+                                        if (string.Equals(pn, "ScreenClippingHost", StringComparison.OrdinalIgnoreCase) ||
+                                            string.Equals(pn, "SnippingTool", StringComparison.OrdinalIgnoreCase) ||
+                                            string.Equals(pn, "ShareX", StringComparison.OrdinalIgnoreCase) ||
+                                            string.Equals(pn, "Lightshot", StringComparison.OrdinalIgnoreCase) ||
+                                            string.Equals(pn, "ShellExperienceHost", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            suspend = false;
+                                        }
+                                    }
+                                }
+                                catch { }
+                            }
+                        }
                     }
                 }
             }
@@ -6502,7 +6550,31 @@ namespace SnowyWindows
             float windVy = WindNy * (BlizzardMode ? 3.8f : 2.1f) + (BlizzardMode ? 1.35f : 0f);
             int activeCount = GetActiveFlakeCount();
 
-            // 1. Yağan Kar Taneleri (hafif taneler rüzgara çabuk uyar, türbülans + salınım)
+            // Pasif İmleç Hava Akımı (Click-Through modda bile fare yakındaki kar tanelerini hafifçe savurur)
+            Point wakeRaw = Cursor.Position;
+            float wakeX = wakeRaw.X - _originX;
+            float wakeY = wakeRaw.Y - _originY;
+            if (_hasWakeCursor)
+            {
+                float cdx = Math.Max(-42f, Math.Min(42f, wakeX - _wakeCurX));
+                float cdy = Math.Max(-42f, Math.Min(42f, wakeY - _wakeCurY));
+                _wakeVx = _wakeVx * 0.65f + cdx * 0.35f;
+                _wakeVy = _wakeVy * 0.65f + cdy * 0.35f;
+            }
+            else
+            {
+                _wakeVx = 0f;
+                _wakeVy = 0f;
+                _hasWakeCursor = true;
+            }
+            _wakeCurX = wakeX;
+            _wakeCurY = wakeY;
+            float wakeSpeedSq = _wakeVx * _wakeVx + _wakeVy * _wakeVy;
+            bool wakeActive = (wakeSpeedSq > 5.0f);
+            const float WakeRadius = 112f;
+            const float WakeRadiusSq = WakeRadius * WakeRadius;
+
+            // 1. Yağan Kar Taneleri (hafif taneler rüzgara çabuk uyar, türbülans + salınım + imleç hava akımı)
             for (int i = 0; i < activeCount; i++)
             {
                 Snowflake f = _flakes[i];
@@ -6514,7 +6586,33 @@ namespace SnowyWindows
 
                 float follow = (f.Layer == 0) ? 0.20f : ((f.Layer == 1) ? 0.15f : 0.11f);
                 f.Vx = f.Vx * (1f - follow) + (windVx * f.SpeedMult + flutter + turb) * follow;
-                f.Vy = Math.Max(0.75f, 1.48f * f.SpeedMult + windVy + (float)Math.Sin(f.Phase * 0.5f) * 0.12f);
+                float targetVy = Math.Max(0.75f, 1.48f * f.SpeedMult + windVy + (float)Math.Sin(f.Phase * 0.5f) * 0.12f);
+                f.Vy = f.Vy * 0.88f + targetVy * 0.12f;
+
+                if (wakeActive)
+                {
+                    float dx = f.X - wakeX;
+                    float dy = f.Y - wakeY;
+                    if (dx > -WakeRadius && dx < WakeRadius && dy > -WakeRadius && dy < WakeRadius)
+                    {
+                        float d2 = dx * dx + dy * dy;
+                        if (d2 < WakeRadiusSq && d2 > 1f)
+                        {
+                            float dist = (float)Math.Sqrt(d2);
+                            float falloff = 1f - dist / WakeRadius;
+                            float layerMult = (f.Layer == 2) ? 1.0f : ((f.Layer == 1) ? 0.72f : 0.45f);
+                            float push = falloff * falloff * layerMult;
+                            float invD = 1f / dist;
+                            // İmleç yönünde yumuşak sürükleme + kenara doğru doğal yarılma
+                            f.Vx += (_wakeVx * 0.085f + dx * invD * 1.15f) * push;
+                            f.Vy += (_wakeVy * 0.060f + dy * invD * 0.85f - 0.35f) * push;
+                            if (f.Vx > 11f) f.Vx = 11f;
+                            else if (f.Vx < -11f) f.Vx = -11f;
+                            if (f.Vy > 8.5f) f.Vy = 8.5f;
+                            else if (f.Vy < -3.8f) f.Vy = -3.8f;
+                        }
+                    }
+                }
 
                 float nx = f.X + f.Vx;
                 if (nx < 0) nx += _screenW;
@@ -7921,7 +8019,7 @@ namespace SnowyWindows
                     -1.4f - (float)_rng.NextDouble() * 0.8f,
                     4.5f + i * 0.9f);
             }
-            SpawnPopupText(stackX, _trainY - 54f, IsEnglish ? "🚂 CHOO CHOO!" : "🚂 ÇUF ÇUF!", Color.FromArgb(255, 253, 224, 71));
+            SpawnPopupText(stackX, _trainY - 54f, IsEnglish ? "» CHOO CHOO!" : "» ÇUF ÇUF!", Color.FromArgb(255, 253, 224, 71));
         }
 
         private void UpdatePolarExpressTrain(float windVx)
@@ -8142,7 +8240,7 @@ namespace SnowyWindows
                 {
                     _santaDroppedGift1 = true;
                     _gifts.Add(new GiftBoxEntity(sleighWorldX, _santaY + 14f * _santaScale, _rng));
-                    SpawnPopupText(sleighWorldX, _santaY - 26f * _santaScale, "🎅 HO HO HO!", Color.FromArgb(255, 253, 224, 71));
+                    SpawnPopupText(sleighWorldX, _santaY - 26f * _santaScale, "★ HO HO HO! ★", Color.FromArgb(255, 253, 224, 71));
                 }
                 else if (!_santaDroppedGift2 &&
                     ((_santaDir > 0 && sleighWorldX >= _santaGiftDropX2) ||
@@ -8168,7 +8266,7 @@ namespace SnowyWindows
                         _santaHitCooldown = 45;
                         _snowballs.RemoveAt(i);
                         BurstSnowSparkles(_santaX, _santaY, 26);
-                        SpawnPopupText(_santaX, _santaY - 32f, "🎅 HO HO HO! 🎁", Color.FromArgb(255, 253, 224, 71));
+                        SpawnPopupText(_santaX, _santaY - 32f, "★ HO HO HO! ★", Color.FromArgb(255, 253, 224, 71));
                         if (_gifts.Count < 5)
                             _gifts.Add(new GiftBoxEntity(_santaX, _santaY + 12f, _rng));
                         break;
@@ -8501,7 +8599,7 @@ namespace SnowyWindows
                 if (spd > 3.2f && Math.Abs(sb.X - cabinCx) <= sb.BaseRadius + 18f && Math.Abs((sb.Y - sb.BaseRadius) - cabinCy) <= sb.BaseRadius + 15f)
                 {
                     _cableCarSwingVel += Math.Max(-18f, Math.Min(18f, sb.Vx * 1.8f));
-                    SpawnPopupText(cabinCx, cabinCy - 24f, IsEnglish ? "🚡 DING!" : "🚡 ÇUF!", Color.FromArgb(255, 253, 224, 71));
+                    SpawnPopupText(cabinCx, cabinCy - 24f, IsEnglish ? "♪ DING! ♪" : "♪ ÇAN! ♪", Color.FromArgb(255, 253, 224, 71));
                     BurstSnowSparkles(cabinCx, cabinCy, 18);
                     _snowballs.RemoveAt(i);
                     break;
@@ -8586,7 +8684,7 @@ namespace SnowyWindows
                         float spd = (float)Math.Sqrt(sb.Vx * sb.Vx + sb.Vy * sb.Vy);
                         if (spd > 3.5f)
                         {
-                            SpawnPopupText(cf.X, cf.Y - 22f, IsEnglish ? "💨 DOUSED!" : "💨 SÖNDÜ!", Color.FromArgb(255, 186, 230, 253));
+                            SpawnPopupText(cf.X, cf.Y - 22f, IsEnglish ? "• DOUSED!" : "• SÖNDÜ!", Color.FromArgb(255, 186, 230, 253));
                             BurstSnowSparkles(cf.X, cf.Y - 10f, 20);
                             _snowballs.RemoveAt(bIdx);
                             _campfires.RemoveAt(i);
@@ -9270,8 +9368,8 @@ namespace SnowyWindows
             if (rem.TotalSeconds < 0) rem = TimeSpan.Zero;
 
             string title = IsEnglish
-                ? ("⏳ NEW YEAR " + target.Year)
-                : ("⏳ YENİ YILA KALAN (" + target.Year + ")");
+                ? ("★ NEW YEAR " + target.Year + " ★")
+                : ("★ YENİ YILA KALAN (" + target.Year + ") ★");
             string timeText = string.Format(
                 System.Globalization.CultureInfo.InvariantCulture,
                 "{0:D2}{1}  {2:D2}:{3:D2}:{4:D2}",
@@ -9316,8 +9414,8 @@ namespace SnowyWindows
             if (a <= 5) return;
 
             string text = IsEnglish
-                ? ("✨ HAPPY NEW YEAR " + _celebrationYear + "! ✨")
-                : ("✨ MUTLU YILLAR " + _celebrationYear + "! ✨");
+                ? ("★ HAPPY NEW YEAR " + _celebrationYear + "! ★")
+                : ("★ MUTLU YILLAR " + _celebrationYear + "! ★");
 
             using (Font f = new Font("Segoe UI", 26f, FontStyle.Bold))
             {
@@ -10610,11 +10708,13 @@ namespace SnowyWindows
         private void DrawFloatingPopup(Graphics g, FloatingPopup fp)
         {
             byte a = (byte)Math.Max(20, Math.Min(255, (fp.Ttl * 255) / Math.Max(1, fp.MaxTtl)));
+            SizeF sz = g.MeasureString(fp.Text, PopupFont);
+            float tx = fp.X - sz.Width * 0.5f;
             using (SolidBrush shadow = new SolidBrush(Color.FromArgb((int)(a * 0.7f), 15, 23, 42)))
             using (SolidBrush fg = new SolidBrush(Color.FromArgb(a, fp.Color.R, fp.Color.G, fp.Color.B)))
             {
-                g.DrawString(fp.Text, PopupFont, shadow, fp.X - 34f, fp.Y + 1f);
-                g.DrawString(fp.Text, PopupFont, fg, fp.X - 35f, fp.Y);
+                g.DrawString(fp.Text, PopupFont, shadow, tx + 1f, fp.Y + 1f);
+                g.DrawString(fp.Text, PopupFont, fg, tx, fp.Y);
             }
         }
 
@@ -13832,8 +13932,8 @@ namespace SnowyWindows
             _preview.ModelIndex = showMega ? _overlay.MegaPlowModel : _overlay.MiniPlowModel;
             _preview.BodyColor = showMega ? _overlay.MegaPlowColor : _overlay.MiniPlowColor;
             _preview.BadgeText = showMega
-                ? Tr("🚛 DEV EKRAN KÜREYİCİ", "🚛 GIANT MEGA PLOW")
-                : Tr("🚜 KÜÇÜK KÜREYİCİ", "🚜 MINI SNOWPLOW");
+                ? Tr("● DEV EKRAN KÜREYİCİ", "● GIANT MEGA PLOW")
+                : Tr("● KÜÇÜK KÜREYİCİ", "● MINI SNOWPLOW");
             _preview.Invalidate();
         }
 
@@ -14074,7 +14174,8 @@ namespace SnowyWindows
         private readonly ModernToggle _trainToggle;
         private readonly ModernToggle _birdsToggle;
         private readonly ModernToggle _cursorTrailToggle;
-        private readonly ModernLabel _toysHintLbl;
+        private readonly ModernButton _minimalMoodBtn;
+        private readonly ModernButton _magicMoodBtn;
 
         // Tab 2: Arka Plan, Kutlama & Müzik Senkronu
         private readonly ModernLabel _wpCardHdr;
@@ -14165,7 +14266,7 @@ namespace SnowyWindows
 
             ModernLabel verBadge = new ModernLabel
             {
-                Text = "v1.6.1",
+                Text = "v1.6.2",
                 Font = new Font("Consolas", 7.4f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(52, 211, 153),
                 BackColor = Color.FromArgb(18, 42, 46),
@@ -14607,18 +14708,20 @@ namespace SnowyWindows
             _cursorTrailToggle = CreateCardToggle(lifeCard, 119, RW, _overlay.CursorTrailEnabled);
             _cursorTrailToggle.CheckedChanged += (s, e) => { _overlay.CursorTrailEnabled = _cursorTrailToggle.Checked; };
 
-            ModernCard tipCard = new ModernCard { Location = new Point(0, 436), Size = new Size(RW, 54) };
-            _tabPanels[1].Controls.Add(tipCard);
+            ModernCard moodCard = new ModernCard { Location = new Point(0, 436), Size = new Size(RW, 54) };
+            _tabPanels[1].Controls.Add(moodCard);
 
-            _toysHintLbl = new ModernLabel
-            {
-                Location = new Point(12, 8),
-                Size = new Size(RW - 24, 38),
-                Font = new Font("Segoe UI", 7.4f),
-                ForeColor = Color.FromArgb(148, 163, 184),
-                BackColor = Color.FromArgb(20, 30, 48)
-            };
-            tipCard.Controls.Add(_toysHintLbl);
+            _minimalMoodBtn = CreateModernButton(new Point(12, 11), new Size(146, 32), Color.FromArgb(20, 42, 54));
+            _minimalMoodBtn.BorderColor = Color.FromArgb(56, 189, 248);
+            _minimalMoodBtn.ForeColor = Color.FromArgb(204, 251, 241);
+            _minimalMoodBtn.Click += (s, e) => ApplyAtmosphereMood(true);
+            moodCard.Controls.Add(_minimalMoodBtn);
+
+            _magicMoodBtn = CreateModernButton(new Point(166, 11), new Size(146, 32), Color.FromArgb(56, 32, 92));
+            _magicMoodBtn.BorderColor = Color.FromArgb(167, 139, 250);
+            _magicMoodBtn.ForeColor = Color.FromArgb(254, 240, 138);
+            _magicMoodBtn.Click += (s, e) => ApplyAtmosphereMood(false);
+            moodCard.Controls.Add(_magicMoodBtn);
 
             // ---- TAB 2: ARKA PLAN, KUTLAMA & MÜZİK SENKRONU ----
             ModernCard wpCard = new ModernCard { Location = new Point(0, 0), Size = new Size(RW, 174) };
@@ -15029,9 +15132,8 @@ namespace SnowyWindows
             _birdsToggle.Text = Tr("🐦 Kış Kuşları (Ağaç & Pencere)", "🐦 Winter Birds (Robin & Owl)");
             _cursorTrailToggle.Text = Tr("✨ Fare İmleci Kış Işıltısı", "✨ Cursor Magic Snow Trail");
 
-            _toysHintLbl.Text = Tr(
-                "💡 Kuşlar pencere ve ağaç dallarına konar; F8'de fenerlere, hediyelere, trene veya küreyiciye tıklayın!",
-                "💡 Birds perch on windows & trees; in F8 click lanterns, gifts, train, or snowplows!");
+            _minimalMoodBtn.Text = Tr("🌿 Sade Çalışma", "🌿 Minimal Focus");
+            _magicMoodBtn.Text = Tr("✨ Kış Masalı", "✨ Winter Magic");
 
             // Tab 2: Arka Plan, Kutlama & Müzik Senkronu
             _wpCardHdr.Text = Tr("🖼️ Masaüstü Arka Planı (Çıkınca Eskiye Döner)", "🖼️ Desktop Wallpaper (Reverts on Exit)");
@@ -15103,6 +15205,30 @@ namespace SnowyWindows
             _overlay.GustAmount = gust;
             _overlay.BlizzardMode = blizzard;
             UpdateWindStatus(nx, ny);
+        }
+
+        private void ApplyAtmosphereMood(bool minimal)
+        {
+            bool magic = !minimal;
+            _lightsToggle.Checked = magic;
+            _iciclesToggle.Checked = magic;
+            _frostToggle.Checked = magic;
+            _santaToggle.Checked = magic;
+            _lanternsToggle.Checked = magic;
+            _auroraToggle.Checked = magic;
+            _cableCarToggle.Checked = magic;
+            _trainToggle.Checked = magic;
+            _birdsToggle.Checked = magic;
+            if (minimal) _cursorTrailToggle.Checked = false;
+
+            if (minimal)
+                ApplyPreset(260, -0.12f, 0.05f, 0.12f, false);
+            else
+                ApplyPreset(420, -0.22f, 0.08f, 0.22f, false);
+
+            _overlay.ShowToast(minimal
+                ? Tr("✓ Sade Çalışma Modu — sadece sakin kar", "✓ Minimal Focus Mode — serene snowfall")
+                : Tr("★ Kış Masalı Modu aktif!", "★ Winter Magic Mode active!"));
         }
 
         private static ModernButton CreateModernButton(Point loc, Size size, Color bg)
