@@ -10979,6 +10979,110 @@ namespace SnowyWindows
         }
     }
 
+    internal sealed class ModernLabel : Control
+    {
+        private ContentAlignment _textAlign = ContentAlignment.TopLeft;
+        private bool _autoSize;
+
+        public ContentAlignment TextAlign
+        {
+            get { return _textAlign; }
+            set { if (_textAlign != value) { _textAlign = value; Invalidate(); } }
+        }
+
+        public override bool AutoSize
+        {
+            get { return _autoSize; }
+            set
+            {
+                if (_autoSize != value)
+                {
+                    _autoSize = value;
+                    if (_autoSize) UpdateAutoSize();
+                    Invalidate();
+                }
+            }
+        }
+
+        public ModernLabel()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+            DoubleBuffered = true;
+            BackColor = Color.Transparent;
+            ForeColor = Color.FromArgb(248, 250, 252);
+            TabStop = false;
+        }
+
+        private void UpdateAutoSize()
+        {
+            if (!_autoSize) return;
+            string txt = Text ?? "";
+            Size sz = TextRenderer.MeasureText(
+                txt.Length > 0 ? txt : "A",
+                Font,
+                new Size(int.MaxValue, int.MaxValue),
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            Size = new Size(sz.Width + 4, sz.Height + 2);
+        }
+
+        protected override void OnTextChanged(EventArgs e)
+        {
+            if (_autoSize) UpdateAutoSize();
+            Invalidate();
+            base.OnTextChanged(e);
+        }
+
+        protected override void OnFontChanged(EventArgs e)
+        {
+            if (_autoSize) UpdateAutoSize();
+            Invalidate();
+            base.OnFontChanged(e);
+        }
+
+        protected override void ScaleControl(SizeF factor, BoundsSpecified specified)
+        {
+            if (_autoSize)
+            {
+                base.ScaleControl(factor, specified & ~BoundsSpecified.Size);
+                UpdateAutoSize();
+            }
+            else
+            {
+                base.ScaleControl(factor, specified);
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+            string txt = Text;
+            if (string.IsNullOrEmpty(txt)) return;
+
+            TextFormatFlags flags = TextFormatFlags.NoPrefix;
+            switch (_textAlign)
+            {
+                case ContentAlignment.MiddleCenter:
+                    flags |= TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
+                    break;
+                case ContentAlignment.MiddleRight:
+                    flags |= TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
+                    break;
+                case ContentAlignment.MiddleLeft:
+                    flags |= TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine;
+                    break;
+                default:
+                    flags |= _autoSize
+                        ? (TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.SingleLine)
+                        : (TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.WordBreak);
+                    break;
+            }
+
+            TextRenderer.DrawText(g, txt, Font, new Rectangle(0, 0, Width, Height), ForeColor, flags);
+        }
+    }
+
     internal sealed class ModernButton : Control
     {
         private bool _hovered;
@@ -11030,11 +11134,14 @@ namespace SnowyWindows
                 g.DrawPath(border, path);
             }
 
+            int pad = Width <= 40 ? 1 : 4;
+            TextFormatFlags btnFlags = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine;
+            if (Width > 40) btnFlags |= TextFormatFlags.EndEllipsis;
             TextRenderer.DrawText(
                 g, Text, Font,
-                new Rectangle(4, 0, Width - 8, Height),
+                new Rectangle(pad, 0, Math.Max(1, Width - pad * 2), Height),
                 ForeColor,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                btnFlags);
         }
     }
 
@@ -11224,7 +11331,7 @@ namespace SnowyWindows
                 g, Text, Font,
                 new Rectangle(0, 0, (int)sx - 8, Height),
                 ForeColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
         }
     }
 
@@ -11438,7 +11545,7 @@ namespace SnowyWindows
                     g, _tabs[i], Font,
                     Rectangle.Round(segRect),
                     txtCol,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
             }
         }
     }
@@ -11571,7 +11678,7 @@ namespace SnowyWindows
                     g, _items[i], Font,
                     Rectangle.Round(r),
                     textCol,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
             }
         }
     }
@@ -11826,8 +11933,8 @@ namespace SnowyWindows
         private readonly SnowOverlayForm _overlay;
         public SnowmanEntity TargetSnowman { get; private set; }
 
-        private readonly Label _titleLbl;
-        private readonly Label _liveBadge;
+        private readonly ModernLabel _titleLbl;
+        private readonly ModernLabel _liveBadge;
         private readonly ModernButton _randomBtn;
         private readonly SnowmanPreviewCanvas _preview;
         private readonly ModernButton[] _presetBtns = new ModernButton[4];
@@ -11837,44 +11944,44 @@ namespace SnowyWindows
         private readonly Panel[] _tabPanels = new Panel[5];
 
         // Tab 0: Hat
-        private readonly Label _hatStyleLbl;
+        private readonly ModernLabel _hatStyleLbl;
         private readonly OptionChipSelector _hatChips;
-        private readonly Label _hatColorLbl;
+        private readonly ModernLabel _hatColorLbl;
         private readonly ColorSwatchBar _hatColors;
 
         // Tab 1: Face & Glasses
-        private readonly Label _glassesLbl;
+        private readonly ModernLabel _glassesLbl;
         private readonly OptionChipSelector _glassesChips;
-        private readonly Label _faceLbl;
+        private readonly ModernLabel _faceLbl;
         private readonly OptionChipSelector _faceChips;
 
         // Tab 2: Scarf
-        private readonly Label _scarfStyleLbl;
+        private readonly ModernLabel _scarfStyleLbl;
         private readonly OptionChipSelector _scarfChips;
-        private readonly Label _scarfColorLbl;
+        private readonly ModernLabel _scarfColorLbl;
         private readonly ColorSwatchBar _scarfColors;
 
         // Tab 3: Outfit & Arms
-        private readonly Label _outfitStyleLbl;
+        private readonly ModernLabel _outfitStyleLbl;
         private readonly OptionChipSelector _outfitChips;
-        private readonly Label _armStyleLbl;
+        private readonly ModernLabel _armStyleLbl;
         private readonly OptionChipSelector _armChips;
-        private readonly Label _outfitColorLbl;
+        private readonly ModernLabel _outfitColorLbl;
         private readonly ColorSwatchBar _outfitColors;
 
         // Tab 4: Name Tag & Color
-        private readonly Label _nameInputLbl;
+        private readonly ModernLabel _nameInputLbl;
         private readonly TextBox _nameBox;
         private readonly ModernButton _clearNameBtn;
-        private readonly Label _nameColorLbl;
+        private readonly ModernLabel _nameColorLbl;
         private readonly ColorSwatchBar _nameColors;
-        private readonly Label _quickNameLbl;
+        private readonly ModernLabel _quickNameLbl;
         private readonly OptionChipSelector _quickNameChips;
         private bool _suppressNameEvent;
 
         // Size slider
-        private readonly Label _sizeLbl;
-        private readonly Label _sizeValLbl;
+        private readonly ModernLabel _sizeLbl;
+        private readonly ModernLabel _sizeValLbl;
         private readonly ModernSlider _sizeSlider;
 
         private readonly Timer _animTimer;
@@ -11917,7 +12024,7 @@ namespace SnowyWindows
             header.MouseDown += dragHandler;
             Controls.Add(header);
 
-            _titleLbl = new Label
+            _titleLbl = new ModernLabel
             {
                 Font = new Font("Segoe UI Semibold", 10.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(248, 250, 252),
@@ -11928,7 +12035,7 @@ namespace SnowyWindows
             _titleLbl.MouseDown += dragHandler;
             header.Controls.Add(_titleLbl);
 
-            _liveBadge = new Label
+            _liveBadge = new ModernLabel
             {
                 Font = new Font("Segoe UI", 7.2f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(52, 211, 153),
@@ -12307,7 +12414,7 @@ namespace SnowyWindows
             };
             Controls.Add(sizeCard);
 
-            _sizeLbl = new Label
+            _sizeLbl = new ModernLabel
             {
                 Font = new Font("Segoe UI Semibold", 8.2f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(203, 213, 225),
@@ -12317,7 +12424,7 @@ namespace SnowyWindows
             };
             sizeCard.Controls.Add(_sizeLbl);
 
-            _sizeValLbl = new Label
+            _sizeValLbl = new ModernLabel
             {
                 Font = new Font("Consolas", 8.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(56, 189, 248),
@@ -12372,9 +12479,9 @@ namespace SnowyWindows
             ResumeLayout(true);
         }
 
-        private static Label CreateSectionLabel(int x, int y)
+        private static ModernLabel CreateSectionLabel(int x, int y)
         {
-            return new Label
+            return new ModernLabel
             {
                 Location = new Point(x, y),
                 AutoSize = true,
@@ -12647,8 +12754,8 @@ namespace SnowyWindows
         private readonly Timer _animTimer;
         private double _fadeTarget = 0.97;
 
-        private readonly Label _titleLbl;
-        private readonly Label _liveBadge;
+        private readonly ModernLabel _titleLbl;
+        private readonly ModernLabel _liveBadge;
         private readonly ModernButton _randomBtn;
         private readonly ModernButton _deleteBtn;
         private readonly ModernButton[] _presetBtns = new ModernButton[4];
@@ -12657,32 +12764,32 @@ namespace SnowyWindows
         private readonly Panel[] _tabPanels = new Panel[4];
 
         // Tab 0: Ağaç & Tepe
-        private readonly Label _treeStyleLbl;
+        private readonly ModernLabel _treeStyleLbl;
         private readonly OptionChipSelector _treeStyleChips;
-        private readonly Label _topperLbl;
+        private readonly ModernLabel _topperLbl;
         private readonly OptionChipSelector _topperChips;
 
         // Tab 1: Işıklar
-        private readonly Label _lightStyleLbl;
+        private readonly ModernLabel _lightStyleLbl;
         private readonly OptionChipSelector _lightStyleChips;
-        private readonly Label _lightAnimLbl;
+        private readonly ModernLabel _lightAnimLbl;
         private readonly OptionChipSelector _lightAnimChips;
 
         // Tab 2: Süsler & Kurdele
-        private readonly Label _ornStyleLbl;
+        private readonly ModernLabel _ornStyleLbl;
         private readonly OptionChipSelector _ornStyleChips;
-        private readonly Label _ornColorLbl;
+        private readonly ModernLabel _ornColorLbl;
         private readonly ColorSwatchBar _ornColors;
-        private readonly Label _garlandLbl;
+        private readonly ModernLabel _garlandLbl;
         private readonly OptionChipSelector _garlandChips;
 
         // Tab 3: Altlık & Hediyeler
         private readonly ModernToggle _giftsToggle;
-        private readonly Label _baseTipLbl;
+        private readonly ModernLabel _baseTipLbl;
 
         // Alt Boyut Kaydırıcısı (%60 - %160)
-        private readonly Label _sizeLbl;
-        private readonly Label _sizeValLbl;
+        private readonly ModernLabel _sizeLbl;
+        private readonly ModernLabel _sizeValLbl;
         private readonly ModernSlider _sizeSlider;
 
         public TreeDecoratorForm(SnowOverlayForm overlay, ChristmasTreeEntity target)
@@ -12691,6 +12798,8 @@ namespace SnowyWindows
             TargetTree = target;
 
             SuspendLayout();
+            AutoScaleDimensions = new SizeF(96f, 96f);
+            AutoScaleMode = AutoScaleMode.Dpi;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             ClientSize = new Size(548, 444);
@@ -12719,7 +12828,7 @@ namespace SnowyWindows
             headerBar.MouseDown += dragForm;
             Controls.Add(headerBar);
 
-            _titleLbl = new Label
+            _titleLbl = new ModernLabel
             {
                 Location = new Point(16, 11),
                 AutoSize = true,
@@ -12730,9 +12839,9 @@ namespace SnowyWindows
             _titleLbl.MouseDown += dragForm;
             headerBar.Controls.Add(_titleLbl);
 
-            _liveBadge = new Label
+            _liveBadge = new ModernLabel
             {
-                Location = new Point(236, 12),
+                Location = new Point(252, 12),
                 Size = new Size(56, 18),
                 Font = new Font("Segoe UI", 7.3f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(52, 211, 153),
@@ -12915,7 +13024,7 @@ namespace SnowyWindows
             _giftsToggle.CheckedChanged += (s, e) => { if (TargetTree != null) TargetTree.HasGifts = _giftsToggle.Checked; };
             baseCard.Controls.Add(_giftsToggle);
 
-            _baseTipLbl = new Label
+            _baseTipLbl = new ModernLabel
             {
                 Location = new Point(14, 54),
                 Size = new Size(rw - 28, 66),
@@ -12936,7 +13045,7 @@ namespace SnowyWindows
             };
             Controls.Add(sizeCard);
 
-            _sizeLbl = new Label
+            _sizeLbl = new ModernLabel
             {
                 Font = new Font("Segoe UI Semibold", 8.2f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(203, 213, 225),
@@ -12946,7 +13055,7 @@ namespace SnowyWindows
             };
             sizeCard.Controls.Add(_sizeLbl);
 
-            _sizeValLbl = new Label
+            _sizeValLbl = new ModernLabel
             {
                 Font = new Font("Consolas", 8.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(52, 211, 153),
@@ -12992,9 +13101,9 @@ namespace SnowyWindows
             ResumeLayout(true);
         }
 
-        private static Label CreateSectionLabel(int x, int y)
+        private static ModernLabel CreateSectionLabel(int x, int y)
         {
-            return new Label
+            return new ModernLabel
             {
                 Location = new Point(x, y),
                 AutoSize = true,
@@ -13260,8 +13369,8 @@ namespace SnowyWindows
         private readonly Timer _animTimer;
         private double _fadeTarget = 0.97;
 
-        private readonly Label _titleLbl;
-        private readonly Label _liveBadge;
+        private readonly ModernLabel _titleLbl;
+        private readonly ModernLabel _liveBadge;
         private readonly ModernButton _addMiniBtn;
         private readonly ModernButton _testMegaBtn;
         private readonly ModernButton _randomBtn;
@@ -13270,31 +13379,31 @@ namespace SnowyWindows
         private readonly Panel[] _tabPanels = new Panel[3];
 
         // Tab 0: Küçük Küreyici
-        private readonly Label _miniModelLbl;
+        private readonly ModernLabel _miniModelLbl;
         private readonly OptionChipSelector _miniModelChips;
-        private readonly Label _miniColorLbl;
+        private readonly ModernLabel _miniColorLbl;
         private readonly ColorSwatchBar _miniSwatches;
         private readonly ModernButton _miniCustomColorBtn;
         private readonly ModernToggle _edgeDropToggle;
         private readonly ModernToggle _lightSnowToggle;
-        private readonly Label _miniHintLbl;
+        private readonly ModernLabel _miniHintLbl;
 
         // Tab 1: Dev Ekran Küreyici
-        private readonly Label _megaModelLbl;
+        private readonly ModernLabel _megaModelLbl;
         private readonly OptionChipSelector _megaModelChips;
-        private readonly Label _megaColorLbl;
+        private readonly ModernLabel _megaColorLbl;
         private readonly ColorSwatchBar _megaSwatches;
         private readonly ModernButton _megaCustomColorBtn;
-        private readonly Label _megaScaleLbl;
-        private readonly Label _megaScaleValLbl;
+        private readonly ModernLabel _megaScaleLbl;
+        private readonly ModernLabel _megaScaleValLbl;
         private readonly ModernSlider _megaScaleSlider;
-        private readonly Label _megaHintLbl;
+        private readonly ModernLabel _megaHintLbl;
 
         // Tab 2: AFK Tam Ekran Kar
         private readonly ModernToggle _afkEnableToggle;
-        private readonly Label _afkTimeLbl;
+        private readonly ModernLabel _afkTimeLbl;
         private readonly OptionChipSelector _afkTimeChips;
-        private readonly Label _afkInfoLbl;
+        private readonly ModernLabel _afkInfoLbl;
         private readonly ModernButton _afkLaunchDemoBtn;
 
         private static readonly int[] AfkTimeoutValues = new int[] { 1, 3, 5, 10, 15 };
@@ -13304,6 +13413,8 @@ namespace SnowyWindows
             _overlay = overlay;
 
             SuspendLayout();
+            AutoScaleDimensions = new SizeF(96f, 96f);
+            AutoScaleMode = AutoScaleMode.Dpi;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
             ClientSize = new Size(572, 462);
@@ -13332,7 +13443,7 @@ namespace SnowyWindows
             headerBar.MouseDown += dragForm;
             Controls.Add(headerBar);
 
-            _titleLbl = new Label
+            _titleLbl = new ModernLabel
             {
                 Location = new Point(16, 11),
                 AutoSize = true,
@@ -13343,10 +13454,10 @@ namespace SnowyWindows
             _titleLbl.MouseDown += dragForm;
             headerBar.Controls.Add(_titleLbl);
 
-            _liveBadge = new Label
+            _liveBadge = new ModernLabel
             {
-                Location = new Point(250, 12),
-                Size = new Size(56, 18),
+                Location = new Point(326, 12),
+                Size = new Size(64, 18),
                 Font = new Font("Segoe UI", 7.3f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(253, 224, 71),
                 BackColor = Color.FromArgb(58, 38, 12),
@@ -13519,7 +13630,7 @@ namespace SnowyWindows
             _lightSnowToggle.CheckedChanged += (s, e) => { _overlay.PlowLeaveLightSnow = _lightSnowToggle.Checked; };
             _tabPanels[0].Controls.Add(_lightSnowToggle);
 
-            _miniHintLbl = new Label
+            _miniHintLbl = new ModernLabel
             {
                 Location = new Point(0, 262),
                 Size = new Size(rw, 72),
@@ -13579,7 +13690,7 @@ namespace SnowyWindows
 
             _megaScaleLbl = CreateSectionLabel(0, 198);
             _tabPanels[1].Controls.Add(_megaScaleLbl);
-            _megaScaleValLbl = new Label
+            _megaScaleValLbl = new ModernLabel
             {
                 Location = new Point(rw - 76, 198),
                 Size = new Size(76, 16),
@@ -13605,7 +13716,7 @@ namespace SnowyWindows
             };
             _tabPanels[1].Controls.Add(_megaScaleSlider);
 
-            _megaHintLbl = new Label
+            _megaHintLbl = new ModernLabel
             {
                 Location = new Point(0, 254),
                 Size = new Size(rw, 78),
@@ -13635,10 +13746,10 @@ namespace SnowyWindows
             };
             _tabPanels[2].Controls.Add(_afkTimeChips);
 
-            _afkInfoLbl = new Label
+            _afkInfoLbl = new ModernLabel
             {
                 Location = new Point(0, 114),
-                Size = new Size(rw, 116),
+                Size = new Size(rw, 166),
                 Font = new Font("Segoe UI", 8.1f),
                 ForeColor = Color.FromArgb(180, 198, 220),
                 BackColor = Color.FromArgb(11, 17, 30)
@@ -13647,7 +13758,7 @@ namespace SnowyWindows
 
             _afkLaunchDemoBtn = new ModernButton
             {
-                Location = new Point(0, 246),
+                Location = new Point(0, 290),
                 Size = new Size(rw, 40),
                 CornerRadius = 9,
                 FillColor = Color.FromArgb(153, 27, 27),
@@ -13679,9 +13790,9 @@ namespace SnowyWindows
 
         private string Tr(string tr, string en) { return _overlay.IsEnglish ? en : tr; }
 
-        private static Label CreateSectionLabel(int x, int y)
+        private static ModernLabel CreateSectionLabel(int x, int y)
         {
-            return new Label
+            return new ModernLabel
             {
                 Location = new Point(x, y),
                 AutoSize = true,
@@ -13738,7 +13849,7 @@ namespace SnowyWindows
             _titleLbl.Text = Tr("🚜 Kar Küreyici Garajı & AFK Kar", "🚜 Snowplow Garage & AFK Snow");
             _liveBadge.Text = Tr("● CANLI", "● LIVE");
             _addMiniBtn.Text = Tr("🚜 Küçük Küreyici Ekle", "🚜 Spawn Mini Plow");
-            _testMegaBtn.Text = Tr("❄️ Tam Ekran Kar + Dev Küreyici", "❄️ Test Full Snow + Mega Plow");
+            _testMegaBtn.Text = Tr("❄️ Tam Ekran + Dev Küreyici", "❄️ Full Snow + Mega Plow");
             _randomBtn.Text = Tr("🎲 Rastgele Model & Renk", "🎲 Random Model & Color");
 
             _tabs.SetTabs(new string[] {
@@ -13889,15 +14000,15 @@ namespace SnowyWindows
         private readonly Timer _uiTimer;
 
         // Başlık & Durum
-        private readonly Label _titleLbl;
-        private readonly Label _modeBadge;
+        private readonly ModernLabel _titleLbl;
+        private readonly ModernLabel _modeBadge;
         private readonly ModernButton _surpriseBtn;
         private readonly ModernButton _langBtn;
 
         // Sol Sütun (Hava Durumu, Kaydırıcılar, Ana Kontroller)
-        private readonly Label _windHdr;
-        private readonly Label _windHint;
-        private readonly Label _windValueLabel;
+        private readonly ModernLabel _windHdr;
+        private readonly ModernLabel _windHint;
+        private readonly ModernLabel _windValueLabel;
         private readonly ModernButton _resetBtn;
         private readonly ModernButton _lightBtn;
         private readonly ModernButton _normalBtn;
@@ -13907,14 +14018,14 @@ namespace SnowyWindows
         private readonly ModernSlider _opacitySlider;
         private readonly ModernSlider _pileSlider;
         private readonly ModernSlider _meltSlider;
-        private readonly Label _densityCapLabel;
-        private readonly Label _opacityCapLabel;
-        private readonly Label _pileCapLabel;
-        private readonly Label _meltCapLabel;
-        private readonly Label _densityValLabel;
-        private readonly Label _opacityValLabel;
-        private readonly Label _pileValLabel;
-        private readonly Label _meltValLabel;
+        private readonly ModernLabel _densityCapLabel;
+        private readonly ModernLabel _opacityCapLabel;
+        private readonly ModernLabel _pileCapLabel;
+        private readonly ModernLabel _meltCapLabel;
+        private readonly ModernLabel _densityValLabel;
+        private readonly ModernLabel _opacityValLabel;
+        private readonly ModernLabel _pileValLabel;
+        private readonly ModernLabel _meltValLabel;
 
         private readonly ModernButton _interactBtn;
         private readonly ModernButton _pauseBtn;
@@ -13926,70 +14037,70 @@ namespace SnowyWindows
         private readonly Panel[] _tabPanels = new Panel[4];
 
         // Tab 0: Oyuncaklar (Kardan Adam, Yılbaşı Ağacı, Penguen, Kürek/Ateş)
-        private readonly Label _snowmenCardHdr;
+        private readonly ModernLabel _snowmenCardHdr;
         private readonly ModernButton _snowmanBtn;
         private readonly ModernButton _ballBtn;
         private readonly ModernToggle _fightToggle;
-        private readonly Label _snowmanTipLbl;
-        private readonly Label _treeCardHdr;
+        private readonly ModernLabel _snowmanTipLbl;
+        private readonly ModernLabel _treeCardHdr;
         private readonly ModernButton _treeBtn;
         private readonly ModernButton _removeTreeBtn;
-        private readonly Label _treeTipLbl;
-        private readonly Label _penguinCardHdr;
+        private readonly ModernLabel _treeTipLbl;
+        private readonly ModernLabel _penguinCardHdr;
         private readonly ModernButton _penguinBtn;
         private readonly ModernButton _removePenguinBtn;
-        private readonly Label _toolsCardHdr;
+        private readonly ModernLabel _toolsCardHdr;
         private readonly ModernButton _plowBtn;
         private readonly ModernButton _removePlowBtn;
         private readonly ModernButton _fireBtn;
         private readonly ModernButton _removeFireBtn;
         private readonly ModernButton _plowGarageBtn;
-        private readonly Label _toolsTipLbl;
+        private readonly ModernLabel _toolsTipLbl;
 
         // Tab 1: Sahne & Doğa
-        private readonly Label _atmoCardHdr;
+        private readonly ModernLabel _atmoCardHdr;
         private readonly ModernToggle _lightsToggle;
         private readonly ModernToggle _iciclesToggle;
         private readonly ModernToggle _frostToggle;
         private readonly ModernToggle _auroraToggle;
         private readonly ModernSlider _auroraScaleSlider;
-        private readonly Label _auroraScaleCapLbl;
-        private readonly Label _auroraScaleValLbl;
+        private readonly ModernLabel _auroraScaleCapLbl;
+        private readonly ModernLabel _auroraScaleValLbl;
         private readonly OptionChipSelector _auroraThemeChips;
         private readonly ModernToggle _santaToggle;
         private readonly ModernToggle _lanternsToggle;
-        private readonly Label _lifeCardHdr;
+        private readonly ModernLabel _lifeCardHdr;
         private readonly ModernToggle _cableCarToggle;
         private readonly ModernToggle _trainToggle;
         private readonly ModernToggle _birdsToggle;
         private readonly ModernToggle _cursorTrailToggle;
-        private readonly Label _toysHintLbl;
+        private readonly ModernLabel _toysHintLbl;
 
         // Tab 2: Arka Plan, Kutlama & Müzik Senkronu
-        private readonly Label _wpCardHdr;
+        private readonly ModernLabel _wpCardHdr;
         private readonly OptionChipSelector _wpChips;
         private readonly ModernButton _wpCustomBtn;
         private readonly ModernButton _wpRestoreBtn;
         private readonly ModernToggle _wpRememberToggle;
-        private readonly Label _celebCardHdr;
+        private readonly ModernLabel _celebCardHdr;
         private readonly ModernToggle _countdownToggle;
         private readonly ModernButton _testCelebBtn;
-        private readonly Label _audioCardHdr;
+        private readonly ModernLabel _audioCardHdr;
         private readonly ModernToggle _audioReactiveToggle;
-        private readonly Label _audioMeterLbl;
-        private readonly Label _audioHintLbl;
+        private readonly ModernLabel _audioMeterLbl;
+        private readonly ModernLabel _audioHintLbl;
 
         // Tab 3: Sistem & Kayıt
-        private readonly Label _sysDisplayHdr;
+        private readonly ModernLabel _sysDisplayHdr;
         private readonly ModernButton _multiMonBtn;
         private readonly ModernToggle _perfToggle;
         private readonly ModernToggle _autoPauseToggle;
-        private readonly Label _sysSaveHdr;
+        private readonly ModernLabel _sysSaveHdr;
         private readonly ModernToggle _startupToggle;
         private readonly ModernToggle _rememberSnowmenToggle;
         private readonly ModernButton _saveNowBtn;
-        private readonly Label _shortcutsHdr;
-        private readonly Label _shortcutsBody;
+        private readonly ModernLabel _shortcutsHdr;
+        private readonly ModernLabel _shortcutsBody;
 
         // Sistem Tepsisi (Tray)
         private readonly NotifyIcon _trayIcon;
@@ -14040,7 +14151,7 @@ namespace SnowyWindows
             headerBar.MouseDown += dragForm;
             Controls.Add(headerBar);
 
-            _titleLbl = new Label
+            _titleLbl = new ModernLabel
             {
                 Text = "❄️ Snowy",
                 Font = new Font("Segoe UI Semibold", 11.2f, FontStyle.Bold),
@@ -14052,24 +14163,24 @@ namespace SnowyWindows
             _titleLbl.MouseDown += dragForm;
             headerBar.Controls.Add(_titleLbl);
 
-            Label verBadge = new Label
+            ModernLabel verBadge = new ModernLabel
             {
-                Text = "v1.6",
+                Text = "v1.6.1",
                 Font = new Font("Consolas", 7.4f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(52, 211, 153),
                 BackColor = Color.FromArgb(18, 42, 46),
                 Location = new Point(106, 13),
-                Size = new Size(44, 18),
+                Size = new Size(48, 18),
                 TextAlign = ContentAlignment.MiddleCenter
             };
             headerBar.Controls.Add(verBadge);
 
-            _modeBadge = new Label
+            _modeBadge = new ModernLabel
             {
                 Font = new Font("Segoe UI", 7.8f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(56, 189, 248),
                 BackColor = Color.FromArgb(24, 38, 60),
-                Location = new Point(154, 12),
+                Location = new Point(158, 12),
                 Size = new Size(92, 20),
                 TextAlign = ContentAlignment.MiddleCenter
             };
@@ -14179,7 +14290,7 @@ namespace SnowyWindows
             };
             windCard.Controls.Add(_windRadar);
 
-            _windValueLabel = new Label
+            _windValueLabel = new ModernLabel
             {
                 Text = "",
                 Font = new Font("Consolas", 9.4f, FontStyle.Bold),
@@ -14191,7 +14302,7 @@ namespace SnowyWindows
             };
             windCard.Controls.Add(_windValueLabel);
 
-            _windHint = new Label
+            _windHint = new ModernLabel
             {
                 Font = new Font("Segoe UI", 7.2f),
                 ForeColor = Color.FromArgb(148, 163, 184),
@@ -14321,7 +14432,7 @@ namespace SnowyWindows
             _fightToggle = CreateCardToggle(snowmanCard, 66, RW, _overlay.SnowmanFightEnabled);
             _fightToggle.CheckedChanged += (s, e) => { _overlay.SnowmanFightEnabled = _fightToggle.Checked; };
 
-            _snowmanTipLbl = new Label
+            _snowmanTipLbl = new ModernLabel
             {
                 Location = new Point(14, 94),
                 Size = new Size(RW - 28, 22),
@@ -14350,7 +14461,7 @@ namespace SnowyWindows
             _removeTreeBtn.Click += (s, e) => _overlay.RemoveLastChristmasTree();
             treeCard.Controls.Add(_removeTreeBtn);
 
-            _treeTipLbl = new Label
+            _treeTipLbl = new ModernLabel
             {
                 Location = new Point(14, 66),
                 Size = new Size(RW - 28, 22),
@@ -14416,10 +14527,10 @@ namespace SnowyWindows
             _removeFireBtn.Click += (s, e) => _overlay.RemoveLastCampfire();
             toolsCard.Controls.Add(_removeFireBtn);
 
-            _toolsTipLbl = new Label
+            _toolsTipLbl = new ModernLabel
             {
                 Location = new Point(14, 138),
-                Size = new Size(RW - 28, 34),
+                Size = new Size(RW - 28, 36),
                 Font = new Font("Segoe UI", 7.2f),
                 ForeColor = Color.FromArgb(253, 224, 71),
                 BackColor = Color.FromArgb(20, 30, 48)
@@ -14499,7 +14610,7 @@ namespace SnowyWindows
             ModernCard tipCard = new ModernCard { Location = new Point(0, 436), Size = new Size(RW, 54) };
             _tabPanels[1].Controls.Add(tipCard);
 
-            _toysHintLbl = new Label
+            _toysHintLbl = new ModernLabel
             {
                 Location = new Point(12, 8),
                 Size = new Size(RW - 24, 38),
@@ -14582,7 +14693,7 @@ namespace SnowyWindows
             _audioReactiveToggle = CreateCardToggle(audioCard, 38, RW, _overlay.AudioReactiveEnabled);
             _audioReactiveToggle.CheckedChanged += (s, e) => { _overlay.AudioReactiveEnabled = _audioReactiveToggle.Checked; };
 
-            _audioMeterLbl = new Label
+            _audioMeterLbl = new ModernLabel
             {
                 Location = new Point(14, 72),
                 AutoSize = true,
@@ -14599,10 +14710,10 @@ namespace SnowyWindows
             };
             audioCard.Controls.Add(_audioBar);
 
-            _audioHintLbl = new Label
+            _audioHintLbl = new ModernLabel
             {
                 Location = new Point(14, 110),
-                Size = new Size(RW - 28, 32),
+                Size = new Size(RW - 28, 36),
                 Font = new Font("Segoe UI", 7.3f),
                 ForeColor = Color.FromArgb(125, 211, 252),
                 BackColor = Color.FromArgb(20, 30, 48)
@@ -14659,7 +14770,7 @@ namespace SnowyWindows
             _shortcutsHdr = CreateCardHeader(14, 10);
             shortcutCard.Controls.Add(_shortcutsHdr);
 
-            _shortcutsBody = new Label
+            _shortcutsBody = new ModernLabel
             {
                 Location = new Point(14, 34),
                 Size = new Size(RW - 28, 118),
@@ -14734,9 +14845,9 @@ namespace SnowyWindows
                 _tabPanels[i].Visible = (i == idx);
         }
 
-        private static Label CreateCardHeader(int x, int y)
+        private static ModernLabel CreateCardHeader(int x, int y)
         {
-            return new Label
+            return new ModernLabel
             {
                 Font = new Font("Segoe UI Semibold", 8.8f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(226, 232, 240),
@@ -14758,9 +14869,9 @@ namespace SnowyWindows
             return t;
         }
 
-        private static ModernSlider AddSliderRowInCard(ModernCard card, int y, int width, int min, int max, int value, out Label capLabel, out Label valueLabel)
+        private static ModernSlider AddSliderRowInCard(ModernCard card, int y, int width, int min, int max, int value, out ModernLabel capLabel, out ModernLabel valueLabel)
         {
-            capLabel = new Label
+            capLabel = new ModernLabel
             {
                 Font = new Font("Segoe UI", 8.2f),
                 ForeColor = Color.FromArgb(203, 213, 225),
@@ -14770,7 +14881,7 @@ namespace SnowyWindows
             };
             card.Controls.Add(capLabel);
 
-            valueLabel = new Label
+            valueLabel = new ModernLabel
             {
                 Font = new Font("Consolas", 8.2f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(56, 189, 248),
