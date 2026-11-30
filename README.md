@@ -4,6 +4,41 @@
 
 Inspired by the macOS project [soloiaros/snowy-mac](https://github.com/soloiaros/snowy-mac/blob/main/Package.swift) by [Archie Auburn](https://github.com/soloiaros), built from scratch for Windows using native Win32 Layered Windows (`UpdateLayeredWindow`), Desktop Window Manager (`DWM`), and `SetWinEventHook` APIs with zero external dependencies.
 
+<p align="center">
+  <img src="assets/hero_desktop.jpg" alt="Snowy for Windows — Live Desktop Winter Simulation" width="100%" />
+</p>
+
+## 📸 Screenshots & Live Demos / Görseller & Canlı Önizlemeler
+
+### 🎬 Live Animated Demos / Canlı GIF Önizlemeler
+
+#### 🚛 AFK Full-Screen Snow Cover & Giant Mega Plow Rescue
+*Leave your PC idle and deep layered snow blankets the entire screen — move the mouse or press any key and your customized Giant Mega Plow roars across to sweep everything clean!*
+
+<p align="center">
+  <img src="assets/demo_mega_plow.gif" alt="Giant Mega Plow Sweeping AFK Full-Screen Snow" width="88%" />
+</p>
+
+#### 🖼️ One-Click Winter Wallpaper Switcher & Safe Auto-Restore
+*Switch seamlessly between 5 embedded winter wallpapers (or your own custom photo) — your original Windows wallpaper is automatically backed up and restored when you exit.*
+
+<p align="center">
+  <img src="assets/demo_wallpapers.gif" alt="One-Click Winter Desktop Wallpaper Switcher" width="88%" />
+</p>
+
+#### 🛠️ Snowplow Garage, Snowman Wardrobe & Resizable 4-Theme Aurora
+*Customize Mini & Giant Mega Plows across 5 vector models and custom colors, dress up snowmen with colored name tags, and resize/recolor the ultra-fast Northern Lights live.*
+
+<p align="center">
+  <img src="assets/demo_studios_aurora.gif" alt="Snowplow Garage, Snowman Wardrobe, and Resizable Aurora Demo" width="88%" />
+</p>
+
+### 🎛️ Fluent Studio UI & Customization Windows / Arayüz ve Stüdyolar
+
+| ❄️ Fluent Control Panel | 🚜 Snowplow Garage & AFK Snow | ⛄ Snowman Wardrobe & Name Tags |
+| :---: | :---: | :---: |
+| <img src="assets/studio_control_panel.jpg" alt="Fluent 2-Column 4-Tab Control Panel" width="100%" /> | <img src="assets/studio_plow_garage.jpg" alt="Snowplow Garage and AFK Snow Studio" width="100%" /> | <img src="assets/studio_snowman_wardrobe.jpg" alt="Snowman Wardrobe and Colored Name Tag Studio" width="100%" /> |
+
 ## ✨ Key Features / Özellikler
 
 * **Redesigned 2-Column 4-Tab Fluent Studio Control Panel (`v1.6`):** Wide, spacious frameless dark-glass dashboard (`668×610`) with Weather Radar, Physics Sliders, and Quick Actions on the left, plus 4 uncluttered right-side studio tabs (**Toys**, **Scene**, **Theme**, **System**).
